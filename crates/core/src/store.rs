@@ -98,7 +98,9 @@ impl Store {
 
     /// The Clash API secret of the running engine.
     pub fn read_api_secret(&self) -> io::Result<String> {
-        Ok(std::fs::read_to_string(self.secret_path())?.trim().to_owned())
+        Ok(std::fs::read_to_string(self.secret_path())?
+            .trim()
+            .to_owned())
     }
 
     /// Clash API secret, created on first use.

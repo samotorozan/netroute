@@ -99,7 +99,9 @@ pub fn running_exes() -> HashSet<String> {
 /// True when a process other than this one has the lowercase file name `exe`.
 pub fn another_is_running(exe: &str) -> bool {
     let me = std::process::id();
-    processes().iter().any(|(pid, name)| *pid != me && name == exe)
+    processes()
+        .iter()
+        .any(|(pid, name)| *pid != me && name == exe)
 }
 
 #[cfg(test)]
