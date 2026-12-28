@@ -36,11 +36,22 @@ function Get-OpenEntries([string]$path) {
     }
 }
 
+function Get-IconHash([string]$path) {
+    $image = [Drawing.Icon]::ExtractAssociatedIcon($path).ToBitmap()
+    $stream = New-Object IO.MemoryStream
+    $image.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
+    [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream.ToArray()))
+}
+Add-Type -AssemblyName System.Drawing
+
 # --- install
 Start-Process $Installer -ArgumentList '/S' -Wait
 foreach ($f in 'netroute-app.exe', 'netroute.exe', 'sing-box.exe', 'LICENSE.txt', 'THIRD_PARTY.txt', 'sing-box-LICENSE.txt', 'GPL-3.0.txt', 'Outfit-LICENSE.txt') {
     Assert (Test-Path (Join-Path $dir $f)) "installed $f"
 }
+$icon = Get-IconHash (Join-Path $dir 'netroute-app.exe')
+Assert ((Get-IconHash (Resolve-Path $Installer).Path) -eq $icon) 'the installer shows the NetRoute icon'
+Assert ((Get-IconHash (Join-Path $dir 'uninstall.exe')) -eq $icon) 'the uninstaller shows the NetRoute icon'
 Assert (-not (Get-OpenEntries $exe)) 'users cannot replace netroute.exe'
 Assert (-not (Get-Service NetRoute -ErrorAction SilentlyContinue)) 'no service until the user wants it'
 Invoke-NetRoute adapters | Write-Host
