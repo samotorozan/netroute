@@ -45,6 +45,10 @@ impl Store {
     pub fn usage_path(&self) -> PathBuf {
         self.dir.join("usage.json")
     }
+    /// Why the engine could not start; the app shows it, because the engine has no window.
+    pub fn last_error_path(&self) -> PathBuf {
+        self.dir.join("last-error.txt")
+    }
     fn secret_path(&self) -> PathBuf {
         self.private_dir().join("api-secret")
     }

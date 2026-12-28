@@ -395,6 +395,19 @@ fn start_engine_in(
     singbox: Option<PathBuf>,
     stop: Arc<AtomicBool>,
 ) -> Result<()> {
+    let error_file = store.last_error_path();
+    let _ = std::fs::remove_file(&error_file);
+    run_engine(mode, store, singbox, stop).inspect_err(|e| {
+        let _ = std::fs::write(&error_file, format!("{e:#}"));
+    })
+}
+
+fn run_engine(
+    mode: Mode,
+    store: Store,
+    singbox: Option<PathBuf>,
+    stop: Arc<AtomicBool>,
+) -> Result<()> {
     let singbox = find_singbox(singbox).context("sing-box.exe not found (use --singbox)")?;
     let dir = store.dir().display().to_string();
     let engine = Engine::new(EngineOptions {

@@ -3,12 +3,16 @@
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+use std::time::Duration;
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_CANCELLED, HANDLE, HWND, LPARAM, WAIT_OBJECT_0,
+};
 use windows::Win32::Storage::FileSystem::{
     GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
 };
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    GetExitCodeProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW, WaitForSingleObject,
 };
 use windows::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -137,8 +141,34 @@ pub fn file_description(path: &str) -> Option<String> {
     }
 }
 
-/// Starts `exe args` elevated (UAC prompt) with a hidden window. Returns once launched.
-pub fn run_elevated_hidden(exe: &Path, args: &str) -> Result<(), crate::WinError> {
+/// A process started with administrator rights.
+pub struct Elevated(HANDLE);
+
+impl Elevated {
+    /// Waits up to `timeout` for the process to end. None while it is still running.
+    pub fn exit_code(&self, timeout: Duration) -> Option<u32> {
+        let mut code = 0;
+        // SAFETY: we own the handle; `code` is valid for the call.
+        unsafe {
+            if WaitForSingleObject(self.0, timeout.as_millis() as u32) != WAIT_OBJECT_0 {
+                return None;
+            }
+            GetExitCodeProcess(self.0, &mut code).ok()?;
+        }
+        Some(code)
+    }
+}
+
+impl Drop for Elevated {
+    fn drop(&mut self) {
+        // SAFETY: we own the handle.
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// Starts `exe args` elevated (UAC prompt) with a hidden window. Returns once launched,
+/// or [`crate::WinError::Cancelled`] when the user refuses.
+pub fn run_elevated_hidden(exe: &Path, args: &str) -> Result<Elevated, crate::WinError> {
     let file = HSTRING::from(exe.as_os_str());
     let params = HSTRING::from(args);
     let mut info = SHELLEXECUTEINFOW {
@@ -150,17 +180,18 @@ pub fn run_elevated_hidden(exe: &Path, args: &str) -> Result<(), crate::WinError
         nShow: SW_HIDE.0,
         ..Default::default()
     };
-    // SAFETY: all strings outlive the call; the process handle is closed right after.
-    unsafe {
-        ShellExecuteExW(&mut info).map_err(|e| crate::WinError::Api {
-            call: "ShellExecuteExW",
-            code: e.code().0 as u32,
-        })?;
-        if !info.hProcess.is_invalid() {
-            let _ = CloseHandle(info.hProcess);
+    // SAFETY: all strings outlive the call; the process handle is owned by the result.
+    unsafe { ShellExecuteExW(&mut info) }.map_err(|e| {
+        if e.code() == ERROR_CANCELLED.to_hresult() {
+            crate::WinError::Cancelled
+        } else {
+            crate::WinError::Api {
+                call: "ShellExecuteExW",
+                code: e.code().0 as u32,
+            }
         }
-    }
-    Ok(())
+    })?;
+    Ok(Elevated(info.hProcess))
 }
 
 #[cfg(test)]

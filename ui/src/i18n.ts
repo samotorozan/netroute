@@ -94,6 +94,7 @@ const tr = {
     not_running: 'yönlendirme çalışmıyor, önce Başlat düğmesine bas',
     cancelled: 'yönetici izni verilmedi',
     engine_missing: 'netroute.exe bulunamadı, NetRoute’u yeniden kur',
+    engine_failed: 'yönlendirme motoru yanıt vermedi',
     service_failed: 'Windows hizmeti ayarlanamadı',
   } as Record<string, string>,
   problems: {
@@ -183,6 +184,7 @@ const en: Texts = {
     not_running: 'routing is not running, press Start first',
     cancelled: 'administrator permission was not given',
     engine_missing: 'netroute.exe was not found, reinstall NetRoute',
+    engine_failed: 'the routing engine did not answer',
     service_failed: 'the Windows service could not be set up',
   },
   problems: {
