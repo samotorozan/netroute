@@ -38,7 +38,7 @@ function Get-OpenEntries([string]$path) {
 
 # --- install
 Start-Process $Installer -ArgumentList '/S' -Wait
-foreach ($f in 'netroute-app.exe', 'netroute.exe', 'sing-box.exe', 'LICENSE.txt', 'THIRD_PARTY.txt', 'sing-box-LICENSE.txt', 'Outfit-LICENSE.txt') {
+foreach ($f in 'netroute-app.exe', 'netroute.exe', 'sing-box.exe', 'LICENSE.txt', 'THIRD_PARTY.txt', 'sing-box-LICENSE.txt', 'GPL-3.0.txt', 'Outfit-LICENSE.txt') {
     Assert (Test-Path (Join-Path $dir $f)) "installed $f"
 }
 Assert (-not (Get-OpenEntries $exe)) 'users cannot replace netroute.exe'

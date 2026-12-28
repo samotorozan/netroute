@@ -5,6 +5,7 @@
       "../../LICENSE": "LICENSE.txt",
       "../../THIRD_PARTY.md": "THIRD_PARTY.txt",
       "binaries/sing-box-LICENSE.txt": "sing-box-LICENSE.txt",
+      "../../licenses/GPL-3.0.txt": "GPL-3.0.txt",
       "../src/assets/fonts/OFL.txt": "Outfit-LICENSE.txt"
     }
   }

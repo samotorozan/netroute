@@ -5,8 +5,9 @@ NetRoute itself is under the MIT license (LICENSE). The installer also contains:
 ## sing-box 1.14.6
 
 Copyright (C) 2022 by nekohasekai and contributors. License: GNU General Public
-License, version 3 or later, with an additional term about the use of its name; the
-full text is in `sing-box-LICENSE.txt` next to the installed program.
+License, version 3 or later, with an additional term about the use of its name. The
+notice is in `sing-box-LICENSE.txt` and the license text in `GPL-3.0.txt`, next to the
+installed program.
 
 NetRoute ships the official, unmodified `sing-box.exe` and runs it as a separate
 program. NetRoute is not affiliated with or endorsed by the sing-box project.
