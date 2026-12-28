@@ -63,9 +63,9 @@ impl Drop for Pinger {
     }
 }
 
-/// Lowercase file names of all running processes, e.g. `discord.exe`.
-pub fn running_exes() -> HashSet<String> {
-    let mut out = HashSet::new();
+/// (process id, lowercase file name) of all running processes.
+fn processes() -> Vec<(u32, String)> {
+    let mut out = Vec::new();
     // SAFETY: snapshot handle is closed below; PROCESSENTRY32W has dwSize set as required.
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
@@ -82,12 +82,24 @@ pub fn running_exes() -> HashSet<String> {
                 .iter()
                 .position(|&c| c == 0)
                 .unwrap_or(e.szExeFile.len());
-            out.insert(String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase());
+            let name = String::from_utf16_lossy(&e.szExeFile[..len]).to_lowercase();
+            out.push((e.th32ProcessID, name));
             ok = Process32NextW(snap, &mut e).is_ok();
         }
         let _ = CloseHandle(snap);
     }
     out
+}
+
+/// Lowercase file names of all running processes, e.g. `discord.exe`.
+pub fn running_exes() -> HashSet<String> {
+    processes().into_iter().map(|(_, name)| name).collect()
+}
+
+/// True when a process other than this one has the lowercase file name `exe`.
+pub fn another_is_running(exe: &str) -> bool {
+    let me = std::process::id();
+    processes().iter().any(|(pid, name)| *pid != me && name == exe)
 }
 
 #[cfg(test)]
@@ -103,6 +115,8 @@ mod tests {
             .to_string_lossy()
             .to_lowercase();
         assert!(running_exes().contains(&name));
+        assert!(!another_is_running(&name));
+        assert!(another_is_running("svchost.exe"));
     }
 
     #[test]

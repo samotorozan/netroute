@@ -5,16 +5,17 @@ use crate::api::Api;
 use crate::plan::{ConfigKey, ValveRoute, desired, moved_apps};
 use crate::shared::{Shared, Traffic, build_state};
 use crate::stats::Rates;
+use crate::valve_list;
 use anyhow::{Context, Result, bail};
 use netroute_core::adapters::{Resolved, resolve};
 use netroute_core::settings::Settings;
 use netroute_core::singbox::{ConfigParams, render_config};
 use netroute_core::store::{Store, write_atomic};
 use netroute_ipc::server::Server;
-use netroute_ipc::{Handler, Mode, Request};
+use netroute_ipc::{Handler, Mode, Problem, ProblemCode, Request};
 use netroute_win::probe::{Pinger, running_exes};
 use netroute_win::process::{KillOnCloseJob, local_now};
-use netroute_win::{adapters, routes};
+use netroute_win::{adapters, routes, security};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
@@ -36,11 +37,13 @@ const PHONE_METRIC: u32 = 100;
 const VALVE_ROUTE_METRIC: u32 = 1;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// Installs/removes the Windows service that runs the engine at boot.
+/// The Windows service that runs the engine at boot.
 pub trait Autostart: Send + Sync {
-    fn installed(&self) -> bool;
-    fn install(&self) -> Result<(), String>;
-    fn uninstall(&self) -> Result<(), String>;
+    fn enabled(&self) -> bool;
+    /// Installs the service if needed and makes it start with Windows.
+    fn enable(&self) -> Result<(), String>;
+    /// Keeps the service installed (so it can start without UAC) but not at boot.
+    fn disable(&self) -> Result<(), String>;
     /// Starts the installed service (used to hand over from the elevated host).
     fn start(&self) -> Result<(), String>;
 }
@@ -97,6 +100,8 @@ pub struct Engine {
     running_config: Option<ConfigKey>,
     valve_route: Option<ValveRoute>,
     valve_nets: Vec<String>,
+    /// Filled by the download thread, taken by the loop.
+    new_valve_nets: Arc<Mutex<Option<Vec<String>>>>,
     phone_metric_set_for: Option<String>,
     settings: Settings,
     restart_after: Instant,
@@ -111,13 +116,16 @@ impl Engine {
         if !o.singbox.exists() {
             bail!("sing-box not found at {}", o.singbox.display());
         }
+        // Before anything is read: other users must not be able to change our files.
+        security::protect_data_dir(o.store.dir(), &o.store.private_dir())
+            .context("protecting the data directory")?;
         let api = Api::new(API_LISTEN, &o.store.api_secret()?);
         if api.alive() {
             bail!("another NetRoute/sing-box is already running on {API_LISTEN}");
         }
         let settings = o.store.load_settings()?;
         let mut sh = Shared::new(o.mode, settings.clone());
-        sh.autostart = o.autostart.installed();
+        sh.autostart = o.autostart.enabled();
         sh.usage = std::fs::read_to_string(o.store.usage_path())
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
@@ -132,6 +140,7 @@ impl Engine {
             running_config: None,
             valve_route: None,
             valve_nets: o.store.load_valve_nets().unwrap_or_default(),
+            new_valve_nets: Arc::default(),
             phone_metric_set_for: None,
             settings,
             restart_after: Instant::now(),
@@ -183,10 +192,26 @@ impl Engine {
             std::thread::spawn(move || metrics_loop(&shared, &api, &stop, &store))
         };
 
+        // Not joined on shutdown: it may be waiting for the network.
+        {
+            let (store, stop) = (self.o.store.clone(), self.o.stop.clone());
+            let (slot, wake) = (self.new_valve_nets.clone(), self.wake.clone());
+            std::thread::spawn(move || {
+                valve_list::keep_fresh(&store, &stop, |nets| {
+                    log(format!("Valve list updated: {} networks", nets.len()));
+                    *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(nets);
+                    wake.notify();
+                });
+            });
+        }
+
         while !self.o.stop.load(Ordering::SeqCst) {
             if let Err(e) = self.tick() {
                 log(format!("error: {e:#}"));
-                lock(&self.shared).problem = Some(format!("{e:#}"));
+                lock(&self.shared).problem = Some(Problem {
+                    code: ProblemCode::Internal,
+                    detail: Some(format!("{e:#}")),
+                });
             }
             self.wake.wait(TICK);
         }
@@ -205,6 +230,20 @@ impl Engine {
     }
 
     fn tick(&mut self) -> Result<()> {
+        // A first list is used at once. A refreshed one waits for the next start,
+        // because applying it restarts sing-box and drops open connections.
+        let new_nets = self
+            .new_valve_nets
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+        if let Some(nets) = new_nets
+            && self.valve_nets.is_empty()
+        {
+            self.valve_nets = nets;
+            self.running_config = None;
+        }
+
         let all = adapters::list()?;
         let new_settings = self.o.store.load_settings().unwrap_or_else(|e| {
             log(format!("settings unreadable, keeping previous: {e}"));
@@ -237,7 +276,10 @@ impl Engine {
         }
         let mut problem = None;
         if r.home.is_empty() {
-            problem = Some("Ev interneti bağlı değil".to_owned());
+            problem = Some(Problem {
+                code: ProblemCode::NoHome,
+                detail: None,
+            });
         } else if self.running_config.as_ref() != Some(&want.config) {
             if Instant::now() >= self.restart_after {
                 match self.start_singbox(&r) {
@@ -250,7 +292,10 @@ impl Engine {
                             "sing-box start failed: {e:#}; retry in {}s",
                             self.backoff.as_secs()
                         ));
-                        problem = Some(format!("sing-box başlatılamadı: {e:#}"));
+                        problem = Some(Problem {
+                            code: ProblemCode::SingboxFailed,
+                            detail: Some(format!("{e:#}")),
+                        });
                         self.restart_after = Instant::now() + self.backoff;
                         self.backoff = (self.backoff * 2).min(Duration::from_secs(60));
                     }
@@ -573,16 +618,15 @@ impl Handler for EngineHandler {
             Request::SetAutostart { enabled } => {
                 let mode = lock(&self.shared).mode;
                 if enabled {
+                    self.autostart.enable()?;
                     if mode == Mode::Host {
-                        self.autostart.install()?;
                         // Hand over: this host exits and starts the service after cleanup.
                         self.handover.store(true, Ordering::SeqCst);
                         self.stop.store(true, Ordering::SeqCst);
                         self.wake.notify();
                     }
-                } else if self.autostart.installed() {
-                    // The service keeps running until it stops; it will not start again.
-                    self.autostart.uninstall()?;
+                } else {
+                    self.autostart.disable()?;
                 }
                 lock(&self.shared).autostart = enabled;
                 Ok(json!({ "ok": true, "handover": enabled && mode == Mode::Host }))

@@ -157,7 +157,7 @@ fn saved_settings() -> Saved {
         .unwrap_or_default();
     Saved {
         enabled: s.enabled,
-        autostart: sc(&["query", SERVICE]),
+        autostart: netroute_win::process::service_start_type(SERVICE) == Some(2),
         apps: s
             .apps
             .into_iter()

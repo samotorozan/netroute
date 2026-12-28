@@ -9,8 +9,10 @@ use windows::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
     SetInformationJobObject,
 };
+use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::Shell::IsUserAnAdmin;
+use windows::core::HSTRING;
 
 /// A job object that kills every process in it when the job handle closes,
 /// including when this process dies abruptly. Keeps sing-box (and its TUN)
@@ -71,6 +73,33 @@ pub fn is_admin() -> bool {
     unsafe { IsUserAnAdmin() }.as_bool()
 }
 
+/// Start type of an installed Windows service (2 = automatic), readable without elevation.
+/// None when it is not installed or is marked for deletion.
+pub fn service_start_type(name: &str) -> Option<u32> {
+    let key = HSTRING::from(format!("SYSTEM\\CurrentControlSet\\Services\\{name}"));
+    let read = |value: &str| {
+        let mut data = 0u32;
+        let mut len = size_of::<u32>() as u32;
+        // SAFETY: `data` and `len` are valid for the DWORD requested.
+        let rc = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                &key,
+                &HSTRING::from(value),
+                RRF_RT_REG_DWORD,
+                None,
+                Some((&raw mut data).cast()),
+                Some(&mut len),
+            )
+        };
+        (rc.0 == 0).then_some(data)
+    };
+    if read("DeleteFlag").is_some_and(|f| f != 0) {
+        return None;
+    }
+    read("Start")
+}
+
 /// Local date and time: (`YYYY-MM-DD`, `HH:MM:SS`).
 pub fn local_now() -> (String, String) {
     // SAFETY: no arguments; returns a SYSTEMTIME by value.
@@ -79,4 +108,15 @@ pub fn local_now() -> (String, String) {
         format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay),
         format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_service_start_types() {
+        assert_eq!(service_start_type("EventLog"), Some(2));
+        assert_eq!(service_start_type("NetRouteNoSuchService"), None);
+    }
 }

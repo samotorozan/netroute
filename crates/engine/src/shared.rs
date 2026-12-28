@@ -5,7 +5,7 @@ use netroute_core::adapters::{Adapter, AdapterKind, Resolved};
 use netroute_core::settings::{Settings, Target};
 use netroute_core::usage::UsageBook;
 use netroute_core::valve::is_valve_game;
-use netroute_ipc::{AppState, Mode, NetworkState, State, Usage};
+use netroute_ipc::{AppState, Mode, NetworkState, Problem, State, Usage};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub struct NetMetrics {
 pub struct Shared {
     pub mode: Mode,
     pub autostart: bool,
-    pub problem: Option<String>,
+    pub problem: Option<Problem>,
     pub settings: Settings,
     pub resolved: Resolved,
     pub home: NetMetrics,
