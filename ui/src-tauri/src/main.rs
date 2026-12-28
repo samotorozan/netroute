@@ -155,9 +155,7 @@ fn stop_routing(conn: tauri::State<Conn>) -> Result<(), String> {
 #[tauri::command(async)]
 fn set_autostart(conn: tauri::State<Conn>, enabled: bool) -> Result<(), String> {
     match call(&conn, Request::SetAutostart { enabled }) {
-        Err(e) if e == NOT_RUNNING => {
-            elevated_service(if enabled { "install" } else { "disable" })
-        }
+        Err(e) if e == NOT_RUNNING => elevated_service(if enabled { "install" } else { "disable" }),
         r => r.map(drop),
     }
 }

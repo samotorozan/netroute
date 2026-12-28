@@ -163,7 +163,9 @@ fn update(app: &AppHandle) {
         return;
     }
     if let Some(tray) = app.tray_by_id(TRAY_ID)
-        && build(app, &model).and_then(|m| tray.set_menu(Some(m))).is_ok()
+        && build(app, &model)
+            .and_then(|m| tray.set_menu(Some(m)))
+            .is_ok()
     {
         *shown = Some(model);
     }
