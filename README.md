@@ -58,6 +58,7 @@ If a game refuses to start, stop NetRoute and please [open an issue](https://git
 | "Phone not connected" | Turn sharing off and on, unlock the phone and accept "Trust this computer". |
 | No internet after a crash | Start and stop NetRoute, or restart the PC. NetRoute's routes do not survive a restart. |
 | An app stays on the old network | Close and reopen the app. |
+| An app has no connection on mobile, but works on home | Your mobile carrier may block it (in some countries carriers block Discord, for example). Move the app to home. |
 | Another VPN is on | Two programs that take over routing can conflict. Turn the VPN off and try again. |
 
 The log is `%ProgramData%\NetRoute\private\sing-box.log` (administrators only).
