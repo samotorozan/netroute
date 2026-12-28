@@ -58,6 +58,7 @@ Bir oyun açılmazsa NetRoute'u durdur ve lütfen [sorun bildir](https://github.
 | "Telefon bağlı değil" | Paylaşımı kapatıp aç, telefonun kilidini aç ve "Bu bilgisayara güven" sorusunu onayla. |
 | Çökmeden sonra internet yok | NetRoute'u başlatıp durdur ya da bilgisayarı yeniden başlat. NetRoute'un rotaları yeniden başlatınca silinir. |
 | Uygulama eski ağda kalıyor | Uygulamayı kapatıp yeniden aç. |
+| Uygulama mobilde bağlanmıyor, evde çalışıyor | Operatörün engelliyor olabilir (örneğin bazı ülkelerde operatörler Discord'u engelliyor). Uygulamayı eve al. |
 | Başka bir VPN açık | Yönlendirmeyi devralan iki program çakışabilir. VPN'i kapatıp yeniden dene. |
 
 Günlük dosyası: `%ProgramData%\NetRoute\private\sing-box.log` (yalnızca yöneticiler okuyabilir).
