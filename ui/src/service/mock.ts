@@ -31,14 +31,14 @@ const PROFILE: Record<string, [number, number]> = {
 function initialState(): ServiceState {
   const network = (
     id: Target,
-    name: string,
-    detail: string,
+    adapters: string[],
+    description: string,
     kind: NetworkStatus['kind'],
     ping: number,
   ): NetworkStatus => ({
     id,
-    name,
-    detail,
+    adapters,
+    description,
     kind,
     up: true,
     pingMs: ping,
@@ -64,8 +64,8 @@ function initialState(): ServiceState {
     problem: null,
     enabled: true,
     networks: [
-      network('home', 'Ev İnterneti', 'Ethernet · yedek Wi-Fi', 'ethernet', 38),
-      network('mobile', 'Mobil Veri', 'iPhone · USB', 'tether', 21),
+      network('home', ['Ethernet', 'Wi-Fi'], 'Ethernet adapter', 'ethernet', 38),
+      network('mobile', ['Ethernet 4'], 'Apple Mobile Device Ethernet', 'tether', 21),
     ],
     apps: [
       rule('cs2.exe', 'Counter-Strike 2', 'mobile', true, { valveBypass: true }),
@@ -194,5 +194,6 @@ export function createMockService(opts: Options = {}): NetRouteService & { tick(
       const mode: EngineMode = autostart && state.mode === 'host' ? 'service' : state.mode;
       commit({ ...state, autostart, mode });
     },
+    async setLanguage() {},
   };
 }

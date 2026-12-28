@@ -5,6 +5,7 @@ import type {
   NetRouteService,
   NetworkKind,
   NetworkStatus,
+  Problem,
   ProcessInfo,
   ServiceState,
   Target,
@@ -30,19 +31,10 @@ export interface WireState {
   mode: 'service' | 'host';
   enabled: boolean;
   autostart: boolean;
-  problem: string | null;
+  problem: Problem | null;
   networks: WireNetwork[];
   apps: AppRule[];
   mobileUsage: UsageStats;
-}
-
-const NAMES: Record<Target, string> = { home: 'Ev İnterneti', mobile: 'Mobil Veri' };
-
-function detail(n: WireNetwork): string {
-  if (!n.up || n.adapters.length === 0) return n.id === 'home' ? 'Bağlı değil' : 'Telefon bağlı değil';
-  if (n.id === 'mobile') return /apple/i.test(n.description) ? 'iPhone · USB' : 'Telefon · USB';
-  const [primary, backup] = n.adapters;
-  return backup ? `${primary} · yedek ${backup}` : primary;
 }
 
 function kind(n: WireNetwork): NetworkKind {
@@ -52,8 +44,8 @@ function kind(n: WireNetwork): NetworkKind {
 function offline(id: Target): NetworkStatus {
   return {
     id,
-    name: NAMES[id],
-    detail: 'Çalışmıyor',
+    adapters: [],
+    description: '',
     kind: id === 'home' ? 'ethernet' : 'tether',
     up: false,
     pingMs: null,
@@ -95,8 +87,8 @@ export function toServiceState(w: WireState | null, prev?: ServiceState, saved?:
     enabled: w.enabled,
     networks: w.networks.map((n) => ({
       id: n.id,
-      name: NAMES[n.id],
-      detail: detail(n),
+      adapters: n.adapters,
+      description: n.description,
       kind: kind(n),
       up: n.up,
       pingMs: n.pingMs,
@@ -160,5 +152,6 @@ export function createTauriService(pollMs = 1000): NetRouteService {
     startRouting: () => act('start_routing'),
     stopRouting: () => act('stop_routing'),
     setAutostart: (enabled) => act('set_autostart', { enabled }),
+    setLanguage: (lang) => invoke('set_language', { lang }),
   };
 }

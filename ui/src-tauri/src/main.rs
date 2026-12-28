@@ -3,6 +3,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod tray;
+
 use netroute_core::Target;
 use netroute_ipc::client::{Client, ClientError};
 use netroute_ipc::{Request, State};
@@ -12,9 +14,8 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use std::time::Duration;
+use tauri::{AppHandle, Manager, WindowEvent};
 
 const NOT_RUNNING: &str = "not_running";
 const SERVICE: &str = "NetRoute";
@@ -86,7 +87,7 @@ fn netroute_exe() -> Result<PathBuf, String> {
     if p.exists() {
         Ok(p)
     } else {
-        Err(format!("netroute.exe bulunamadı: {}", p.display()))
+        Err("engine_missing".into())
     }
 }
 
@@ -98,18 +99,50 @@ fn sc(args: &[&str]) -> bool {
         .is_ok_and(|o| o.status.success())
 }
 
-/// `running`, `service-started` or `launched` (UAC prompt shown).
+fn store() -> netroute_core::store::Store {
+    let base = std::env::var_os("ProgramData").unwrap_or_else(|| "C:\\ProgramData".into());
+    netroute_core::store::Store::new(PathBuf::from(base).join("NetRoute"))
+}
+
+/// Starts the engine and waits until it answers. Error codes are translated by the front end.
 #[tauri::command(async)]
-fn start_routing() -> Result<String, String> {
+fn start_routing() -> Result<(), String> {
     if Client::connect().is_ok() {
-        return Ok("running".into());
+        return Ok(());
     }
-    if sc(&["query", SERVICE]) && sc(&["start", SERVICE]) {
-        return Ok("service-started".into());
+    // An installed service starts without a UAC prompt.
+    let elevated = if sc(&["start", SERVICE]) {
+        None
+    } else {
+        Some(
+            netroute_win::desktop::run_elevated_hidden(&netroute_exe()?, "run")
+                .map_err(|e| e.to_string())?,
+        )
+    };
+    for _ in 0..100 {
+        if Client::connect().is_ok() {
+            return Ok(());
+        }
+        let wait = Duration::from_millis(100);
+        match &elevated {
+            Some(p) if p.exit_code(wait).is_some() => break,
+            Some(_) => {}
+            None => std::thread::sleep(wait),
+        }
     }
-    netroute_win::desktop::run_elevated_hidden(&netroute_exe()?, "run")
-        .map_err(|e| e.to_string())?;
-    Ok("launched".into())
+    Err(std::fs::read_to_string(store().last_error_path())
+        .unwrap_or_else(|_| "engine_failed".into()))
+}
+
+/// Runs `netroute service <action>` as administrator and waits for it.
+fn elevated_service(action: &str) -> Result<(), String> {
+    let p =
+        netroute_win::desktop::run_elevated_hidden(&netroute_exe()?, &format!("service {action}"))
+            .map_err(|e| e.to_string())?;
+    match p.exit_code(Duration::from_secs(30)) {
+        Some(0) => Ok(()),
+        _ => Err("service_failed".into()),
+    }
 }
 
 #[tauri::command(async)]
@@ -117,15 +150,12 @@ fn stop_routing(conn: tauri::State<Conn>) -> Result<(), String> {
     call(&conn, Request::Stop).map(drop)
 }
 
-/// Turns "start with Windows" on/off. Without a running engine, turning it on
-/// installs the service directly (one UAC prompt).
+/// Turns "start with Windows" on/off. Without a running engine this needs one UAC
+/// prompt, and turning it on also starts the service.
 #[tauri::command(async)]
 fn set_autostart(conn: tauri::State<Conn>, enabled: bool) -> Result<(), String> {
     match call(&conn, Request::SetAutostart { enabled }) {
-        Err(e) if e == NOT_RUNNING && enabled => {
-            netroute_win::desktop::run_elevated_hidden(&netroute_exe()?, "service install")
-                .map_err(|e| e.to_string())
-        }
+        Err(e) if e == NOT_RUNNING => elevated_service(if enabled { "install" } else { "disable" }),
         r => r.map(drop),
     }
 }
@@ -148,13 +178,7 @@ struct SavedApp {
 /// Saved settings, shown while the engine is not running (the file is world-readable).
 #[tauri::command(async)]
 fn saved_settings() -> Saved {
-    let dir = std::env::var_os("ProgramData")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("C:\\ProgramData"))
-        .join("NetRoute");
-    let s = netroute_core::store::Store::new(dir)
-        .load_settings()
-        .unwrap_or_default();
+    let s = store().load_settings().unwrap_or_default();
     Saved {
         enabled: s.enabled,
         autostart: netroute_win::process::service_start_type(SERVICE) == Some(2),
@@ -170,6 +194,12 @@ fn saved_settings() -> Saved {
             })
             .collect(),
     }
+}
+
+#[tauri::command]
+fn set_language(app: AppHandle, tray: tauri::State<tray::Tray>, lang: String) {
+    tray.set_language(&lang);
+    tray::refresh(&app);
 }
 
 #[derive(Serialize)]
@@ -199,7 +229,12 @@ fn show_main(app: &AppHandle) {
 
 fn main() {
     tauri::Builder::default()
+        // First, so a second start only shows the window that is already there.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            show_main(app)
+        }))
         .manage(Conn(Mutex::new(None)))
+        .manage(tray::Tray::default())
         .invoke_handler(tauri::generate_handler![
             get_state,
             set_enabled,
@@ -208,36 +243,19 @@ fn main() {
             start_routing,
             stop_routing,
             set_autostart,
+            set_language,
             list_processes,
             saved_settings
         ])
-        .setup(|app| {
-            let show = MenuItem::with_id(app, "show", "Göster", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Çık", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit])?;
-            let mut tray = TrayIconBuilder::new()
-                .tooltip("NetRoute")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, e| match e.id.as_ref() {
-                    "show" => show_main(app),
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, e| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = e
-                    {
-                        show_main(tray.app_handle());
-                    }
-                });
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
+        .on_window_event(|window, event| {
+            // Closing the window leaves NetRoute in the tray; "Quit" is in its menu.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
             }
-            tray.build(app)?;
+        })
+        .setup(|app| {
+            tray::create(app.handle())?;
             Ok(())
         })
         .run(tauri::generate_context!())

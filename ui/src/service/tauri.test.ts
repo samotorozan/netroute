@@ -23,33 +23,13 @@ const wire: WireState = {
 };
 
 describe('toServiceState', () => {
-  it('names networks and describes adapters in Turkish', () => {
+  it('passes networks, apps and usage through', () => {
     const s = toServiceState(wire);
     expect(s.mode).toBe('service');
-    expect(s.networks[0]).toMatchObject({ name: 'Ev İnterneti', detail: 'Ethernet · yedek Wi-Fi', kind: 'ethernet' });
-    expect(s.networks[1]).toMatchObject({ name: 'Mobil Veri', detail: 'iPhone · USB', kind: 'tether' });
+    expect(s.networks[0]).toMatchObject({ id: 'home', adapters: ['Ethernet', 'Wi-Fi'], kind: 'ethernet' });
+    expect(s.networks[1]).toMatchObject({ id: 'mobile', description: 'Apple Mobile Device Ethernet', kind: 'tether' });
     expect(s.apps[0].valveBypass).toBe(true);
     expect(s.mobileUsage.monthBytes).toBe(9);
-  });
-
-  it('says when the phone or home internet is missing', () => {
-    const s = toServiceState({
-      ...wire,
-      networks: [
-        { ...wire.networks[0], adapters: [], up: false },
-        { ...wire.networks[1], adapters: [], up: false, description: '' },
-      ],
-    });
-    expect(s.networks[0].detail).toBe('Bağlı değil');
-    expect(s.networks[1].detail).toBe('Telefon bağlı değil');
-  });
-
-  it('describes an Android phone', () => {
-    const s = toServiceState({
-      ...wire,
-      networks: [wire.networks[0], { ...wire.networks[1], description: 'Remote NDIS based Internet Sharing Device' }],
-    });
-    expect(s.networks[1].detail).toBe('Telefon · USB');
   });
 
   it('shows saved apps while the engine is not running', () => {

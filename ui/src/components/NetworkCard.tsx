@@ -1,4 +1,5 @@
 import { formatBytes, formatMs, formatRate } from '../format';
+import { useI18n } from '../i18n';
 import type { NetworkStatus, UsageStats } from '../service/types';
 import { EthernetIcon, PhoneIcon, WifiIcon } from './icons';
 import { Sparkline } from './Sparkline';
@@ -14,27 +15,31 @@ function quality(ping: number | null): 'good' | 'warn' | 'bad' | 'off' {
 
 interface Props {
   net: NetworkStatus;
-  /** e.g. "2 uygulama" or "Diğer her şey". */
+  /** Second line, e.g. "iPhone · USB". */
+  detail: string;
+  /** e.g. "2 apps" or "Everything else". */
   appsLabel: string;
   idle?: boolean;
   usage?: UsageStats;
 }
 
-export function NetworkCard({ net, appsLabel, idle, usage }: Props) {
+export function NetworkCard({ net, detail, appsLabel, idle, usage }: Props) {
+  const { t, lang } = useI18n();
+  const name = t.network[net.id];
   const Icon = KIND_ICON[net.kind];
   const q = net.up ? quality(net.pingMs) : 'off';
   return (
-    <section className={`net net--${net.id}${idle ? ' net--idle' : ''}`} aria-label={net.name}>
+    <section className={`net net--${net.id}${idle ? ' net--idle' : ''}`} aria-label={name}>
       <header className="net__head">
         <span className="net__icon">
           <Icon />
         </span>
         <div>
-          <h2 className="net__name">{net.name}</h2>
-          <p className="net__detail">{net.detail}</p>
+          <h2 className="net__name">{name}</h2>
+          <p className="net__detail">{detail}</p>
         </div>
         <span className={`net__state dot--${q}`}>
-          {net.up ? (idle ? 'Beklemede' : 'Bağlı') : idle ? 'Kapalı' : 'Bağlı değil'}
+          {net.up ? (idle ? t.standby : t.connected) : idle ? t.off : t.notConnected}
         </span>
       </header>
 
@@ -54,28 +59,28 @@ export function NetworkCard({ net, appsLabel, idle, usage }: Props) {
 
       <dl className="net__stats">
         <div>
-          <dt>Jitter</dt>
-          <dd>{formatMs(net.jitterMs)}</dd>
+          <dt>{t.jitter}</dt>
+          <dd>{formatMs(net.jitterMs, lang)}</dd>
         </div>
         <div>
-          <dt>Kayıp</dt>
-          <dd>%{net.lossPct}</dd>
+          <dt>{t.loss}</dt>
+          <dd>{t.percent(net.lossPct)}</dd>
         </div>
         <div>
-          <dt>İndirme</dt>
-          <dd>{formatRate(net.downBps)}</dd>
+          <dt>{t.download}</dt>
+          <dd>{formatRate(net.downBps, lang)}</dd>
         </div>
         <div>
-          <dt>Yükleme</dt>
-          <dd>{formatRate(net.upBps)}</dd>
+          <dt>{t.upload}</dt>
+          <dd>{formatRate(net.upBps, lang)}</dd>
         </div>
       </dl>
 
       {usage && (
         <p className="net__usage">
-          Bugün <strong>{formatBytes(usage.todayBytes)}</strong>
+          {t.today} <strong>{formatBytes(usage.todayBytes, lang)}</strong>
           <span className="sep" aria-hidden="true" />
-          Bu ay <strong>{formatBytes(usage.monthBytes)}</strong>
+          {t.thisMonth} <strong>{formatBytes(usage.monthBytes, lang)}</strong>
         </p>
       )}
     </section>

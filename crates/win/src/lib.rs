@@ -16,6 +16,8 @@ pub mod security;
 pub enum WinError {
     #[error("{call} failed with Windows error {code}")]
     Api { call: &'static str, code: u32 },
+    #[error("cancelled")]
+    Cancelled,
     #[error("invalid IPv4 prefix `{0}`")]
     BadPrefix(String),
     #[error("{}: {source}", path.display())]

@@ -1,4 +1,5 @@
 import { useEffect, useId, type ReactNode } from 'react';
+import { useI18n } from '../i18n';
 import { CloseIcon } from './icons';
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 
 /** Centered modal panel: closes on Escape, backdrop click or the × button. */
 export function Sheet({ title, subtitle, onClose, children }: Props) {
+  const { t } = useI18n();
   const titleId = useId();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -25,7 +27,7 @@ export function Sheet({ title, subtitle, onClose, children }: Props) {
             <h2 id={titleId}>{title}</h2>
             {subtitle && <p className="muted">{subtitle}</p>}
           </div>
-          <button type="button" className="icon-btn" aria-label="Kapat" onClick={onClose}>
+          <button type="button" className="icon-btn" aria-label={t.close} onClick={onClose}>
             <CloseIcon />
           </button>
         </header>
