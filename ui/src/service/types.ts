@@ -1,5 +1,4 @@
-// Contract between the UI and the NetRoute service. The mock implements it today;
-// the Tauri/named-pipe client will implement the same interface later.
+// Contract between the UI and the NetRoute engine, implemented by the mock and the Tauri client.
 
 export type Target = 'home' | 'mobile';
 
@@ -7,9 +6,10 @@ export type NetworkKind = 'ethernet' | 'wifi' | 'tether';
 
 export interface NetworkStatus {
   id: Target;
-  name: string;
-  /** Adapter and carrier, e.g. "Ethernet · yedek Wi-Fi". */
-  detail: string;
+  /** Windows adapter names in use, primary first. */
+  adapters: string[];
+  /** Driver description of the primary adapter. */
+  description: string;
   kind: NetworkKind;
   up: boolean;
   pingMs: number | null;
@@ -38,6 +38,13 @@ export interface UsageStats {
   monthBytes: number;
 }
 
+/** Something the engine wants the user to know. Texts are in i18n.ts. */
+export interface Problem {
+  code: 'no_home' | 'singbox_failed' | 'internal';
+  /** Technical detail, in English. */
+  detail?: string;
+}
+
 /** How the engine runs: as the Windows service, as an elevated process the app started, or not at all. */
 export type EngineMode = 'service' | 'host' | 'stopped';
 
@@ -45,8 +52,7 @@ export interface ServiceState {
   mode: EngineMode;
   /** "Start with Windows": the engine is installed as a service. */
   autostart: boolean;
-  /** Something the engine wants the user to know (e.g. no home internet). */
-  problem: string | null;
+  problem: Problem | null;
   enabled: boolean;
   networks: NetworkStatus[];
   apps: AppRule[];
@@ -72,4 +78,6 @@ export interface NetRouteService {
   /** Stops the engine: everything goes back to normal Windows routing. */
   stopRouting(): Promise<void>;
   setAutostart(enabled: boolean): Promise<void>;
+  /** Language of the tray menu, which the window does not draw. */
+  setLanguage(lang: 'tr' | 'en'): Promise<void>;
 }

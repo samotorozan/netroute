@@ -511,7 +511,7 @@ p {
   color: var(--text);
 }
 
-/* ---------- Ev / Mobil switch ---------- */
+/* ---------- two-way switch (home/mobile, language) ---------- */
 
 .seg {
   display: grid;
@@ -532,6 +532,11 @@ p {
   font-size: 15px;
   font-weight: 500;
   transition: background 0.15s, color 0.15s;
+}
+
+.seg--fit {
+  flex: none;
+  min-width: 220px;
 }
 
 .seg button:hover {

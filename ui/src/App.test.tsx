@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { createMockService } from './service/mock';
 
@@ -14,7 +14,24 @@ function setup() {
 
 const tile = (name: string) => screen.getByRole('group', { name });
 
+beforeEach(() => localStorage.setItem('netroute.lang', 'tr'));
+
 describe('App', () => {
+  it('switches to English from settings, remembers it and tells the tray', async () => {
+    const service = createMockService({ autoTick: false });
+    const setLanguage = vi.spyOn(service, 'setLanguage');
+    const user = userEvent.setup();
+    render(<App service={service} />);
+    expect(setLanguage).toHaveBeenLastCalledWith('tr');
+    await user.click(screen.getByRole('button', { name: /Ayarlar/ }));
+    await user.click(screen.getByRole('button', { name: 'English' }));
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Home Internet' })).toHaveTextContent('Ethernet · backup Wi-Fi');
+    expect(localStorage.getItem('netroute.lang')).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
+    expect(setLanguage).toHaveBeenLastCalledWith('en');
+  });
+
   it('shows both networks with their ping', () => {
     setup();
     const home = screen.getByRole('region', { name: 'Ev İnterneti' });
