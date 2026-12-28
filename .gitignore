@@ -1,0 +1,22 @@
+# Downloaded and generated binaries
+scripts/dl/
+ui/src-tauri/binaries/
+*.log
+*.zip
+
+# Node / UI
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Rust
+target/
+
+# Editors / tools
+.vscode/
+.playwright-mcp/
+.claude/settings.local.json
+
+# Tauri generated
+ui/src-tauri/gen/
