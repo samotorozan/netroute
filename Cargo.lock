@@ -2050,7 +2050,7 @@ dependencies = [
 
 [[package]]
 name = "netroute-app"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "netroute-core",
  "netroute-ipc",
@@ -2063,7 +2063,7 @@ dependencies = [
 
 [[package]]
 name = "netroute-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2080,7 +2080,7 @@ dependencies = [
 
 [[package]]
 name = "netroute-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2089,7 +2089,7 @@ dependencies = [
 
 [[package]]
 name = "netroute-engine"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "netroute-core",
@@ -2102,7 +2102,7 @@ dependencies = [
 
 [[package]]
 name = "netroute-ipc"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "netroute-core",
  "serde",
@@ -2112,7 +2112,7 @@ dependencies = [
 
 [[package]]
 name = "netroute-win"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "netroute-core",
  "serde",

@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/netroute", "binaries/sing-box"],
+    "resources": {
+      "../../LICENSE": "LICENSE.txt",
+      "../../THIRD_PARTY.md": "THIRD_PARTY.txt",
+      "binaries/sing-box-LICENSE.txt": "sing-box-LICENSE.txt",
+      "../src/assets/fonts/OFL.txt": "Outfit-LICENSE.txt"
+    }
+  }
+}
