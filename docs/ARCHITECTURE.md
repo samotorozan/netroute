@@ -24,7 +24,8 @@ window, tray icon          <---- pipe ---->        |
 | Windows service `NetRoute` | Windows, at boot | once, when "Start with Windows" is turned on |
 
 Turning on "Start with Windows" while the host runs installs the service, stops
-the host and starts the service.
+the host and starts the service. Turning it off keeps the service installed but no
+longer starts it at boot.
 
 ## Routing
 
@@ -51,12 +52,17 @@ by address: all Valve games that use the relays move together.
 - Only the engine has privileges. The app talks to it over `\\.\pipe\netroute`,
   open to SYSTEM, Administrators and the interactive user. Nothing listens on the
   network; sing-box's API is on `127.0.0.1` with a random secret.
+- The engine makes its data directory writable only by administrators each time it
+  starts. The API secret, sing-box config and log are in `private`, which other users
+  cannot read.
+- The service runs as LocalSystem, so it can only be installed from Program Files.
 - sing-box is version-pinned and checked against a SHA-256 before it is used.
 
 ## Data
 
 `%ProgramData%\NetRoute`: `settings.json`, `mobile-apps.json` (rule-set),
-`sing-box.json`, `sing-box.log`, `valve-nets.txt`, `usage.json`, `api-secret`.
+`valve-nets.txt` (refreshed weekly), `usage.json`, and `private\` with `api-secret`,
+`sing-box.json` and `sing-box.log`.
 
 ## Code
 

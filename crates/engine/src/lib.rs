@@ -7,6 +7,7 @@ pub mod api;
 pub mod plan;
 pub mod shared;
 pub mod stats;
+pub mod valve_list;
 
 #[cfg(windows)]
 mod engine;

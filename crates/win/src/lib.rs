@@ -10,6 +10,7 @@ pub mod desktop;
 pub mod probe;
 pub mod process;
 pub mod routes;
+pub mod security;
 
 #[derive(Debug, thiserror::Error)]
 pub enum WinError {
@@ -17,6 +18,13 @@ pub enum WinError {
     Api { call: &'static str, code: u32 },
     #[error("invalid IPv4 prefix `{0}`")]
     BadPrefix(String),
+    #[error("{}: {source}", path.display())]
+    Io {
+        path: std::path::PathBuf,
+        source: std::io::Error,
+    },
+    #[error("{} is a link; delete it and try again", .0.display())]
+    Link(std::path::PathBuf),
 }
 
 pub(crate) fn check(call: &'static str, code: u32) -> Result<(), WinError> {

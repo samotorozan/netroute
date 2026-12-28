@@ -10,9 +10,9 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use netroute_core::singbox::{ConfigParams, render_config};
 use netroute_core::store::{Store, write_atomic};
-use netroute_core::{AdapterKind, Target, resolve, valve};
+use netroute_core::{AdapterKind, Target, resolve};
 use netroute_engine::api::Api;
-use netroute_engine::{API_LISTEN, Engine, EngineOptions};
+use netroute_engine::{API_LISTEN, Engine, EngineOptions, valve_list};
 use netroute_ipc::client::{Client, ClientError};
 use netroute_ipc::{Mode, Request};
 use std::collections::BTreeMap;
@@ -70,7 +70,9 @@ enum Cmd {
         #[arg(long)]
         singbox: Option<PathBuf>,
     },
-    /// Show which programs use which network right now (needs routing running)
+    /// Stop routing, however it was started
+    Stop,
+    /// Show which programs use which network right now (administrator)
     Status,
     /// Print the engine state as the UI sees it (JSON)
     State,
@@ -85,8 +87,17 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum SvcCmd {
-    /// Install and start the service (administrator)
-    Install,
+    /// Install and start the service, and start it with Windows (administrator)
+    Install {
+        /// Allow running from outside Program Files. Unsafe: for development only
+        #[arg(long)]
+        allow_any_path: bool,
+    },
+    /// Keep the service installed but do not start it with Windows (administrator)
+    Disable,
+    /// Start the service if it is set to start with Windows (used by the installer)
+    #[command(hide = true)]
+    Resume,
     /// Stop and remove the service (administrator)
     Uninstall,
     /// Stop the service
@@ -176,14 +187,28 @@ fn main() -> Result<()> {
         }
         Cmd::Service { action } => {
             use netroute_engine::Autostart;
-            let scm = service::ScmAutostart;
+            let scm = service::ScmAutostart::default();
             match action {
-                SvcCmd::Install => {
-                    scm.install().map_err(anyhow::Error::msg)?;
+                SvcCmd::Install { allow_any_path } => {
+                    let scm = service::ScmAutostart { allow_any_path };
+                    scm.enable().map_err(anyhow::Error::msg)?;
                     scm.start().map_err(anyhow::Error::msg)?;
                     println!("NetRoute service installed and started");
                 }
+                SvcCmd::Disable => {
+                    scm.disable().map_err(anyhow::Error::msg)?;
+                    println!("NetRoute will not start with Windows");
+                }
+                SvcCmd::Resume => {
+                    if scm.enabled() {
+                        scm.start().map_err(anyhow::Error::msg)?;
+                    }
+                }
                 SvcCmd::Uninstall => {
+                    if !scm.installed() {
+                        println!("the NetRoute service is not installed");
+                        return Ok(());
+                    }
                     let _ = service::stop();
                     scm.uninstall().map_err(anyhow::Error::msg)?;
                     println!("NetRoute service removed");
@@ -197,7 +222,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         Cmd::ValveUpdate => {
-            let nets = fetch_valve()?;
+            let nets = valve_list::fetch()?;
             store.save_valve_nets(&nets)?;
             println!(
                 "{} Valve relay networks saved to {}",
@@ -208,6 +233,7 @@ fn main() -> Result<()> {
         }
         Cmd::Render { out } => render(&store, out),
         Cmd::Run { singbox } => run(store, singbox),
+        Cmd::Stop => stop(),
         Cmd::Status => status(&store),
         Cmd::Usage => {
             let r = resolve(
@@ -287,18 +313,6 @@ fn list(store: &Store) -> Result<()> {
     Ok(())
 }
 
-fn fetch_valve() -> Result<Vec<String>> {
-    let body = ureq::get(valve::SDR_CONFIG_URL)
-        .config()
-        .timeout_global(Some(Duration::from_secs(10)))
-        .build()
-        .call()
-        .context("downloading the Valve relay list")?
-        .body_mut()
-        .read_to_string()?;
-    Ok(valve::relay_networks(&body)?)
-}
-
 fn render(store: &Store, out: Option<PathBuf>) -> Result<()> {
     let settings = store.load_settings()?;
     let r = resolve(&netroute_win::adapters::list()?, &settings.adapters);
@@ -306,7 +320,7 @@ fn render(store: &Store, out: Option<PathBuf>) -> Result<()> {
     let nets = match store.load_valve_nets() {
         Ok(n) => n,
         Err(_) => {
-            let n = fetch_valve().context("no cached Valve list")?;
+            let n = valve_list::fetch().context("no cached Valve list")?;
             store.save_valve_nets(&n)?;
             n
         }
@@ -388,7 +402,7 @@ fn start_engine_in(
         singbox,
         stop,
         mode,
-        autostart: Arc::new(service::ScmAutostart),
+        autostart: Arc::new(service::ScmAutostart::default()),
         pipe_name: netroute_ipc::PIPE_NAME.to_owned(),
     })?;
     println!("NetRoute running. Data: {dir}");
@@ -408,8 +422,34 @@ fn via_engine_or(req: Request, offline: impl FnOnce() -> Result<()>) -> Result<(
     }
 }
 
+/// Asks the engine to stop and waits until its process is gone, so its files can be replaced.
+fn stop() -> Result<()> {
+    match Client::connect() {
+        Ok(mut c) => {
+            c.call(Request::Stop)?;
+        }
+        Err(ClientError::NotRunning) => {
+            println!("routing is not running");
+            return Ok(());
+        }
+        Err(e) => return Err(e.into()),
+    }
+    for _ in 0..100 {
+        if !netroute_win::probe::another_is_running("netroute.exe") {
+            println!("stopped");
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    bail!("the engine is still shutting down")
+}
+
 fn status(store: &Store) -> Result<()> {
-    let api = Api::new(API_LISTEN, &store.api_secret()?);
+    let secret = store.read_api_secret().map_err(|e| match e.kind() {
+        std::io::ErrorKind::PermissionDenied => anyhow::anyhow!("needs administrator rights"),
+        _ => anyhow::anyhow!("routing has not been started yet"),
+    })?;
+    let api = Api::new(API_LISTEN, &secret);
     let conns = api
         .connections()
         .context("routing is not running (no answer from sing-box's local API)")?;

@@ -6,6 +6,7 @@ use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -27,11 +28,15 @@ impl Store {
     pub fn rule_set_path(&self) -> PathBuf {
         self.dir.join("mobile-apps.json")
     }
+    /// Files only administrators may read: they hold the API secret or browsing details.
+    pub fn private_dir(&self) -> PathBuf {
+        self.dir.join("private")
+    }
     pub fn config_path(&self) -> PathBuf {
-        self.dir.join("sing-box.json")
+        self.private_dir().join("sing-box.json")
     }
     pub fn log_path(&self) -> PathBuf {
-        self.dir.join("sing-box.log")
+        self.private_dir().join("sing-box.log")
     }
     /// Cached Valve relay networks, one CIDR per line.
     pub fn valve_path(&self) -> PathBuf {
@@ -41,7 +46,7 @@ impl Store {
         self.dir.join("usage.json")
     }
     fn secret_path(&self) -> PathBuf {
-        self.dir.join("api-secret")
+        self.private_dir().join("api-secret")
     }
 
     /// Settings from disk, or the defaults when there is no file yet.
@@ -85,13 +90,25 @@ impl Store {
         write_atomic(&self.valve_path(), (nets.join("\n") + "\n").as_bytes())
     }
 
+    /// How long ago the Valve list was downloaded; None when there is no list.
+    pub fn valve_age(&self) -> Option<Duration> {
+        let modified = std::fs::metadata(self.valve_path()).ok()?.modified().ok()?;
+        Some(modified.elapsed().unwrap_or_default())
+    }
+
+    /// The Clash API secret of the running engine.
+    pub fn read_api_secret(&self) -> io::Result<String> {
+        Ok(std::fs::read_to_string(self.secret_path())?
+            .trim()
+            .to_owned())
+    }
+
     /// Clash API secret, created on first use.
     pub fn api_secret(&self) -> io::Result<String> {
-        if let Ok(s) = std::fs::read_to_string(self.secret_path()) {
-            let s = s.trim();
-            if s.len() >= 16 {
-                return Ok(s.to_owned());
-            }
+        match self.read_api_secret() {
+            Ok(s) if s.len() >= 16 => return Ok(s),
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
         }
         let secret = random_hex();
         write_atomic(&self.secret_path(), secret.as_bytes())?;
@@ -181,6 +198,7 @@ mod tests {
         let st = Store::new(&t.0);
         let a = st.api_secret().expect("secret");
         assert_eq!(a.len(), 32);
+        assert_eq!(st.read_api_secret().expect("read"), a);
         assert_eq!(st.api_secret().expect("secret"), a);
     }
 
@@ -188,8 +206,10 @@ mod tests {
     fn valve_nets_round_trip() {
         let t = TempDir::new("valve");
         let st = Store::new(&t.0);
+        assert_eq!(st.valve_age(), None);
         let nets = vec!["1.2.3.0/24".to_string(), "4.5.6.0/24".to_string()];
         st.save_valve_nets(&nets).expect("save");
         assert_eq!(st.load_valve_nets().expect("load"), nets);
+        assert!(st.valve_age().expect("age") < Duration::from_secs(60));
     }
 }

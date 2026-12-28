@@ -44,11 +44,13 @@ const IF_TYPE_IEEE80211: u32 = 71;
 
 const TETHER_HINTS: &[&str] = &["apple mobile device ethernet", "remote ndis", "rndis"];
 const VIRTUAL_HINTS: &[&str] = &[
+    "virtual", // Hyper-V, VirtualBox, VMware, GlobalProtect, Fortinet, AnyConnect, ...
+    "vpn",
     "wintun",
     "wireguard",
+    "nordlynx",
     "tap-",
     "hyper-v",
-    "virtualbox",
     "vmware",
     "loopback",
     "tailscale",
@@ -176,6 +178,14 @@ mod tests {
             AdapterKind::Tether
         );
         assert_eq!(classify(53, "Wintun Userspace Tunnel"), AdapterKind::Other);
+        for vpn in [
+            "PANGP Virtual Ethernet Adapter Secure",
+            "Fortinet SSL VPN Virtual Ethernet Adapter",
+            "Cisco AnyConnect Virtual Miniport Adapter for Windows x64",
+            "OpenVPN Data Channel Offload",
+        ] {
+            assert_eq!(classify(6, vpn), AdapterKind::Other, "{vpn}");
+        }
         assert_eq!(
             classify(6, "Hyper-V Virtual Ethernet Adapter"),
             AdapterKind::Other

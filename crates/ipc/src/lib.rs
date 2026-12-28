@@ -108,6 +108,26 @@ pub struct Usage {
     pub month_bytes: u64,
 }
 
+/// Something the user should know. The app has the texts, in its own language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProblemCode {
+    /// No home internet adapter is connected.
+    NoHome,
+    /// sing-box did not start; the engine retries.
+    SingboxFailed,
+    /// Anything else; see the detail.
+    Internal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Problem {
+    pub code: ProblemCode,
+    /// Technical detail, in English.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {
@@ -115,7 +135,7 @@ pub struct State {
     pub enabled: bool,
     pub autostart: bool,
     /// Last engine error worth showing (e.g. sing-box failed to start).
-    pub problem: Option<String>,
+    pub problem: Option<Problem>,
     pub networks: Vec<NetworkState>,
     pub apps: Vec<AppState>,
     pub mobile_usage: Usage,
@@ -152,12 +172,16 @@ mod tests {
             mode: Mode::Host,
             enabled: true,
             autostart: false,
-            problem: None,
+            problem: Some(Problem {
+                code: ProblemCode::NoHome,
+                detail: None,
+            }),
             networks: vec![],
             apps: vec![],
             mobile_usage: Usage::default(),
         };
         let v = serde_json::to_value(&s).expect("ser");
         assert!(v.get("mobileUsage").is_some() && v["mode"] == "host");
+        assert_eq!(v["problem"], serde_json::json!({ "code": "no_home" }));
     }
 }
